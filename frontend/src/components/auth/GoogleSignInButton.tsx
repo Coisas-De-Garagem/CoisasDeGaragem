@@ -30,13 +30,24 @@ export interface GoogleSignInButtonProps {
 const GSI_SCRIPT_SELECTOR = 'script[src^="https://accounts.google.com/gsi/client"]';
 const GSI_POLL_INTERVAL_MS = 150;
 const GSI_POLL_TIMEOUT_MS = 5000;
+const GSI_MIN_BUTTON_WIDTH = 200;
+const GSI_MAX_BUTTON_WIDTH = 400;
+
+function getClampedButtonWidth(container: HTMLElement): number {
+  const measured = Math.floor(
+    container.getBoundingClientRect().width || container.clientWidth,
+  );
+  if (measured <= 0) {
+    return 320;
+  }
+  return Math.max(GSI_MIN_BUTTON_WIDTH, Math.min(GSI_MAX_BUTTON_WIDTH, measured));
+}
 
 export function GoogleSignInButton({
   onCredential,
   onMockLogin,
   disabled = false,
   active = true,
-  dividerBgClass = 'bg-background',
 }: GoogleSignInButtonProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const onCredentialRef = useRef(onCredential);
@@ -55,11 +66,13 @@ export function GoogleSignInButton({
     }
 
     let cancelled = false;
-    let rendered = false;
+    let initialized = false;
+    let lastRenderedWidth: number | null = null;
     let pollTimer: number | undefined;
     let timeoutTimer: number | undefined;
+    let resizeObserver: ResizeObserver | undefined;
 
-    const cleanup = (scriptEl: HTMLScriptElement | null, onLoad: () => void) => {
+    const cleanupTimers = (scriptEl: HTMLScriptElement | null, onLoad: () => void) => {
       if (pollTimer !== undefined) {
         window.clearInterval(pollTimer);
         pollTimer = undefined;
@@ -73,8 +86,26 @@ export function GoogleSignInButton({
       }
     };
 
-    const tryRender = () => {
-      if (cancelled || rendered) {
+    const renderButton = (googleId: GoogleAccountsId, container: HTMLElement) => {
+      const width = getClampedButtonWidth(container);
+      if (lastRenderedWidth === width) {
+        return;
+      }
+
+      container.replaceChildren();
+      googleId.renderButton(container, {
+        theme: 'outline',
+        size: 'large',
+        shape: 'rectangular',
+        text: 'signin_with',
+        logo_alignment: 'center',
+        width,
+      });
+      lastRenderedWidth = width;
+    };
+
+    const tryInitAndRender = () => {
+      if (cancelled || initialized) {
         return true;
       }
 
@@ -91,45 +122,48 @@ export function GoogleSignInButton({
         },
       });
 
-      container.replaceChildren();
-      googleId.renderButton(container, {
-        theme: 'outline',
-        size: 'large',
-        text: 'signin_with',
-      });
+      initialized = true;
+      renderButton(googleId, container);
 
-      rendered = true;
+      if (typeof ResizeObserver !== 'undefined') {
+        resizeObserver = new ResizeObserver(() => {
+          if (!cancelled) {
+            renderButton(googleId, container);
+          }
+        });
+        resizeObserver.observe(container);
+      }
+
       return true;
     };
 
-    if (tryRender()) {
-      return;
-    }
-
     const scriptEl = document.querySelector<HTMLScriptElement>(GSI_SCRIPT_SELECTOR);
     const handleLoad = () => {
-      if (tryRender()) {
-        cleanup(scriptEl, handleLoad);
+      if (tryInitAndRender()) {
+        cleanupTimers(scriptEl, handleLoad);
       }
     };
 
-    if (scriptEl) {
-      scriptEl.addEventListener('load', handleLoad);
-    }
-
-    pollTimer = window.setInterval(() => {
-      if (tryRender()) {
-        cleanup(scriptEl, handleLoad);
+    if (!tryInitAndRender()) {
+      if (scriptEl) {
+        scriptEl.addEventListener('load', handleLoad);
       }
-    }, GSI_POLL_INTERVAL_MS);
 
-    timeoutTimer = window.setTimeout(() => {
-      cleanup(scriptEl, handleLoad);
-    }, GSI_POLL_TIMEOUT_MS);
+      pollTimer = window.setInterval(() => {
+        if (tryInitAndRender()) {
+          cleanupTimers(scriptEl, handleLoad);
+        }
+      }, GSI_POLL_INTERVAL_MS);
+
+      timeoutTimer = window.setTimeout(() => {
+        cleanupTimers(scriptEl, handleLoad);
+      }, GSI_POLL_TIMEOUT_MS);
+    }
 
     return () => {
       cancelled = true;
-      cleanup(scriptEl, handleLoad);
+      cleanupTimers(scriptEl, handleLoad);
+      resizeObserver?.disconnect();
     };
   }, [active, googleClientId]);
 
@@ -139,15 +173,10 @@ export function GoogleSignInButton({
 
   return (
     <>
-      <div className="relative my-5">
-        <div className="absolute inset-0 flex items-center">
-          <div className="w-full border-t border-border" />
-        </div>
-        <div className="relative flex justify-center">
-          <span className={`${dividerBgClass} px-3 text-xs text-text-muted`}>
-            ou continue com
-          </span>
-        </div>
+      <div className="my-5 flex items-center gap-3">
+        <div className="h-px flex-1 bg-border" />
+        <span className="text-xs text-text-muted">ou continue com</span>
+        <div className="h-px flex-1 bg-border" />
       </div>
 
       {showMockButton ? (
@@ -162,7 +191,10 @@ export function GoogleSignInButton({
           Google (simulador dev)
         </Button>
       ) : (
-        <div ref={containerRef} className="w-full [&>div]:w-full!" />
+        <div
+          ref={containerRef}
+          className="w-full min-h-[40px] flex justify-center overflow-hidden"
+        />
       )}
     </>
   );
