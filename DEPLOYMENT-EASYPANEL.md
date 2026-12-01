@@ -48,7 +48,7 @@ Isso tambem remove eventuais imagens base64 antigas do destino. Nao altera produ
 
 ## 4. Backend
 
-Fonte Git, branch de producao (os workflows atuais usam `master`), Build Path `/backend`, builder Dockerfile, arquivo `Dockerfile`, porta 3000. Usar `backend/.env.example` como referencia e preservar as demais integracoes reais do ambiente antigo. DATABASE_URL e DIRECT_URL devem apontar ambas para o PostgreSQL novo interno. Nao copiar parametros Neon de SSL para o banco interno sem TLS. PUBLIC_API_URL deve ser o endereco publico HTTPS do backend com `/api/v1`. O bucket e privado; fotos do catalogo sao servidas publicamente pela rota `/api/v1/media/:usuario/:hash.webp`.
+Fonte Git, branch de producao (os workflows atuais usam `master`), Build Path `/backend`, builder Dockerfile, arquivo `Dockerfile`, porta 3000. Usar `backend/.env.example` como referencia e preservar as demais integracoes reais do ambiente antigo, incluindo `GOOGLE_CLIENT_ID` (OAuth 2.0 Web Client ID usado na validacao do Google Sign-In). DATABASE_URL e DIRECT_URL devem apontar ambas para o PostgreSQL novo interno. Nao copiar parametros Neon de SSL para o banco interno sem TLS. PUBLIC_API_URL deve ser o endereco publico HTTPS do backend com `/api/v1`. O bucket e privado; fotos do catalogo sao servidas publicamente pela rota `/api/v1/media/:usuario/:hash.webp`.
 
 Uploads exigem JWT. JPG, PNG e WebP sao decodificados no servidor, com limite de entrada de 10 MB e 24 megapixels. A imagem e orientada pelo EXIF, redimensionada para ate 1600 px, convertida para WebP inicialmente em qualidade 70, com reducao adaptativa para respeitar 512 KB. EXIF/GPS nao e preservado. Arquivos animados e SVG nao sao aceitos. Nao ha promessa de percentual fixo de economia. Mesma imagem otimizada do mesmo usuario usa a mesma chave, evitando duplicar o objeto.
 
@@ -56,7 +56,7 @@ Fotos enviadas e removidas do formulario antes de salvar podem ficar sem referen
 
 ## 5. Frontend
 
-Fonte Git, Build Path `/frontend`, builder Dockerfile, arquivo `Dockerfile`, porta 8080. Definir VITE_API_BASE_URL=https://API/api/v1 antes do build e VITE_ENABLE_MOCK_DATA=false. O Dockerfile declara o ARG e gera os arquivos estaticos servidos por Nginx sem root na porta 8080; alterar a URL exige rebuild. Dominio publico HTTPS, CORS_ORIGIN no backend igual ao dominio do frontend.
+Fonte Git, Build Path `/frontend`, builder Dockerfile, arquivo `Dockerfile`, porta 8080. Definir `VITE_API_BASE_URL=https://API/api/v1`, `VITE_GOOGLE_CLIENT_ID=<MESMO_CLIENT_ID_DO_BACKEND>` e `VITE_ENABLE_MOCK_DATA=false` antes do build. O Dockerfile declara os ARGs e gera os arquivos estaticos servidos por Nginx sem root na porta 8080; alterar qualquer variavel `VITE_*` exige rebuild. Dominio publico HTTPS, `CORS_ORIGIN` no backend igual ao dominio do frontend, e cada origem HTTPS do frontend (sem barra final) cadastrada em **Authorized JavaScript origins** no Google Cloud Console.
 
 ## 6. Validacao e virada
 

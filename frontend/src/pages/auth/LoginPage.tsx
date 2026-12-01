@@ -1,19 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { LoginForm } from '@/components/auth/LoginForm';
 import { AuthLayout } from '@/components/auth/AuthLayout';
-import { Button } from '@/components/common/Button';
+import { GoogleSignInButton } from '@/components/auth/GoogleSignInButton';
 import { useUIStore } from '@/store/uiStore';
 import { makeNotifier } from '@/utils/notifications';
-import { GoogleIcon } from '@/components/auth/GoogleIcon';
 import type { LoginFormData } from '@/utils/validationSchemas';
-
-/** Subset da API do Google Identity Services que usamos. */
-interface GoogleAccountsId {
-  initialize(opts: { client_id: string; callback: (response: { credential: string }) => void }): void;
-  renderButton(parent: HTMLElement, opts: Record<string, unknown>): void;
-}
 
 export default function LoginPage() {
   const { login, loginWithGoogle } = useAuth();
@@ -21,37 +14,21 @@ export default function LoginPage() {
   const { addNotification } = useUIStore();
   const notify = useMemo(() => makeNotifier(addNotification), [addNotification]);
 
-  const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
-  const showMockButton = !googleClientId;
-
-  useEffect(() => {
-    const google = (window as unknown as { google?: { accounts?: { id?: GoogleAccountsId } } }).google;
-    if (googleClientId && google?.accounts?.id) {
-      google.accounts.id.initialize({
-        client_id: googleClientId,
-        callback: async (response: { credential: string }) => {
-          setLoading(true);
-          try {
-            await loginWithGoogle(response.credential);
-          } catch (err) {
-            notify('error', 'Erro', err instanceof Error ? err.message : 'Erro ao fazer login com o Google');
-          } finally {
-            setLoading(false);
-          }
-        },
-      });
-      const btn = document.getElementById('google-btn');
-      if (btn) {
-        google.accounts.id.renderButton(btn, {
-          theme: 'outline',
-          size: 'large',
-          text: 'signin_with',
-        });
+  const handleGoogleCredential = useCallback(
+    async (credential: string) => {
+      setLoading(true);
+      try {
+        await loginWithGoogle(credential);
+      } catch (err) {
+        notify('error', 'Erro', err instanceof Error ? err.message : 'Erro ao fazer login com o Google');
+      } finally {
+        setLoading(false);
       }
-    }
-  }, [googleClientId, loginWithGoogle, notify]);
+    },
+    [loginWithGoogle, notify],
+  );
 
-  const handleMockGoogleLogin = async () => {
+  const handleMockGoogleLogin = useCallback(async () => {
     setLoading(true);
     try {
       await loginWithGoogle('mock-google-token');
@@ -60,7 +37,7 @@ export default function LoginPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [loginWithGoogle, notify]);
 
   const handleSubmit = async (data: LoginFormData) => {
     setLoading(true);
@@ -88,30 +65,12 @@ export default function LoginPage() {
     >
       <LoginForm onSubmit={handleSubmit} isLoading={loading} />
 
-      {/* Separador */}
-      <div className="relative my-5">
-        <div className="absolute inset-0 flex items-center">
-          <div className="w-full border-t border-border" />
-        </div>
-        <div className="relative flex justify-center">
-          <span className="bg-background px-3 text-xs text-text-muted">ou continue com</span>
-        </div>
-      </div>
-
-      {/* Google */}
-      {showMockButton ? (
-        <Button
-          variant="outline"
-          fullWidth
-          size="lg"
-          onClick={handleMockGoogleLogin}
-          leftIcon={<GoogleIcon />}
-        >
-          Google (simulador dev)
-        </Button>
-      ) : (
-        <div id="google-btn" className="w-full [&>div]:w-full!" />
-      )}
+      <GoogleSignInButton
+        onCredential={handleGoogleCredential}
+        onMockLogin={handleMockGoogleLogin}
+        disabled={loading}
+        dividerBgClass="bg-background"
+      />
     </AuthLayout>
   );
 }

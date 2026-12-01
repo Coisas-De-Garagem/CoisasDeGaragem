@@ -19,7 +19,7 @@ import * as crypto from 'crypto';
 interface GoogleTokenInfo {
   aud?: string;
   email?: string;
-  email_verified?: string;
+  email_verified?: string | boolean;
   name?: string;
   picture?: string;
 }
@@ -97,28 +97,45 @@ export class AuthService {
 
   async googleLogin(token: string) {
     try {
+      // Audiência é obrigatória: GOOGLE_CLIENT_ID precisa estar configurado e
+      // o token precisa ter sido emitido para esta aplicação.
+      const googleClientId = this.configService
+        .get<string>('GOOGLE_CLIENT_ID')
+        ?.trim();
+      if (!googleClientId) {
+        this.logger.warn('GOOGLE_CLIENT_ID não configurado no ambiente');
+        throw new UnauthorizedException('Login com Google não configurado');
+      }
+
       const response = await fetch(
-        `https://oauth2.googleapis.com/tokeninfo?id_token=${token}`,
+        `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(token)}`,
       );
       if (!response.ok) {
+        this.logger.warn(
+          `Google tokeninfo rejeitou o token (status ${response.status})`,
+        );
         throw new UnauthorizedException('Invalid Google token');
       }
 
       const payload = (await response.json()) as GoogleTokenInfo;
 
-      // Audiência é obrigatória: GOOGLE_CLIENT_ID precisa estar configurado e
-      // o token precisa ter sido emitido para esta aplicação.
-      const googleClientId = this.configService.get<string>('GOOGLE_CLIENT_ID');
-      if (!googleClientId) {
-        throw new UnauthorizedException('Login com Google não configurado');
-      }
       if (payload.aud !== googleClientId) {
+        this.logger.warn(
+          'Google token audience mismatch (verifique GOOGLE_CLIENT_ID vs VITE_GOOGLE_CLIENT_ID)',
+        );
         throw new UnauthorizedException('Token audience mismatch');
       }
 
       const email = payload.email;
       if (!email) {
         throw new UnauthorizedException('Email not provided by Google');
+      }
+
+      const isEmailVerified =
+        payload.email_verified === true || payload.email_verified === 'true';
+      if (!isEmailVerified) {
+        this.logger.warn('Google account email is not verified');
+        throw new UnauthorizedException('Google email not verified');
       }
 
       let user = await this.usersService.findOne(email);
