@@ -163,8 +163,12 @@ export default function PurchasesPage() {
           icon={<FontAwesomeIcon icon={faBagShopping} />}
         />
         <StatCard
-          label="Valor total"
-          value={currency(sortedPurchases.reduce((sum, p) => sum + Number(p.price), 0))}
+          label="Valor confirmado"
+          value={currency(
+            sortedPurchases
+              .filter((p) => (p.status || '').toUpperCase() === 'COMPLETED')
+              .reduce((sum, p) => sum + Number(p.price), 0),
+          )}
           tone="success"
           icon={<FontAwesomeIcon icon={faMoneyBillWave} />}
         />
@@ -354,11 +358,62 @@ export default function PurchasesPage() {
                 </div>
                 <div>
                   <span className="text-xs text-text-muted block">Pagamento</span>
-                  <span className="font-medium text-text-main uppercase">
-                    {selectedPurchase.paymentMethod || 'Não informado'}
+                  <span className="font-medium text-text-main">
+                    {({
+                      PIX: 'PIX',
+                      BOLETO: 'Boleto Bancário',
+                      CARD: 'Cartão de Crédito',
+                      CASH: 'Dinheiro (no evento)',
+                    } as Record<string, string>)[
+                      String(selectedPurchase.paymentMethod || '').toUpperCase()
+                    ] ||
+                      selectedPurchase.paymentMethod ||
+                      'Não informado'}
                   </span>
                 </div>
               </div>
+
+              {/* Dados de pagamento pendente (Boleto / PIX / Cartão) */}
+              {String(selectedPurchase.status || '').toUpperCase() === 'PENDING' &&
+                (selectedPurchase.paymentUrl ||
+                  selectedPurchase.pixCode ||
+                  selectedPurchase.boletoDigitableLine) && (
+                  <div className="rounded-xl border border-primary/30 bg-primary/5 p-4 space-y-3">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-primary">
+                      Pagamento pendente
+                    </p>
+                    {selectedPurchase.boletoDigitableLine && (
+                      <div className="space-y-1">
+                        <span className="text-xs text-text-muted block">Linha digitável</span>
+                        <code className="block text-xs bg-surface border border-border rounded p-2 break-all select-all">
+                          {selectedPurchase.boletoDigitableLine}
+                        </code>
+                      </div>
+                    )}
+                    {selectedPurchase.pixCode && (
+                      <div className="space-y-1">
+                        <span className="text-xs text-text-muted block">PIX Copia e Cola</span>
+                        <code className="block text-xs bg-surface border border-border rounded p-2 break-all select-all">
+                          {selectedPurchase.pixCode}
+                        </code>
+                      </div>
+                    )}
+                    {selectedPurchase.paymentUrl && (
+                      <a
+                        href={selectedPurchase.paymentUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="block"
+                      >
+                        <Button type="button" variant="primary" size="sm" fullWidth>
+                          {String(selectedPurchase.paymentMethod || '').toUpperCase() === 'BOLETO'
+                            ? 'Abrir / Imprimir Boleto'
+                            : 'Continuar pagamento'}
+                        </Button>
+                      </a>
+                    )}
+                  </div>
+                )}
             </div>
           </div>
         )}

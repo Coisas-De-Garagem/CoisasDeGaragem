@@ -1,19 +1,19 @@
 import { Injectable, OnApplicationBootstrap, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { PurchaseStatus } from '@prisma/client';
+import { PaymentMethod, PurchaseStatus } from '@prisma/client';
 import { getErrorMessage } from '../common/error.util';
 
 /**
- * Serviço responsável pelo cancelamento de compras PIX/CARD expiradas
+ * Serviço responsável pelo cancelamento de compras digitais (PIX/CARD/BOLETO) expiradas
  * e liberação de produtos de volta ao catálogo.
  *
- * NOTA PARA BANCO SERVERLESS (NEON / SUPABASE):
- * Polling contínuo com setInterval a cada 60s consome 100% da cota de Compute Hours (CU)
- * do Neon em poucos dias porque impede o banco de hibernar (auto-suspend após 5 min).
- *
- * Por padrão, o cancelamento funciona sob demanda (lazy) e através de agendamento
- * pontual em memória (setTimeout) por compra criada, garantindo ZERO queries quando
- * não há usuários na aplicação.
+ * IMPORTANTE:
+ * - Compras em DINHEIRO (CASH) NÃO expiram automaticamente: o vendedor controla
+ *   a confirmação ou reversão da reserva presencialmente.
+ * - Compras digitais usam `paymentExpiresAt` (definido conforme o método: PIX >= 15 min,
+ *   Cartão ~30 min, Boleto ~3 dias úteis conforme vencimento da AbacatePay).
+ * - Por padrão, o cancelamento funciona sob demanda (lazy) + timeout pontual em memória,
+ *   preservando a cota serverless do banco de dados.
  */
 @Injectable()
 export class PurchaseCleanupService implements OnApplicationBootstrap {
@@ -21,16 +21,15 @@ export class PurchaseCleanupService implements OnApplicationBootstrap {
 
   private readonly intervalMs =
     Number(process.env.PURCHASE_CLEANUP_INTERVAL_MS) || 60_000;
-  private readonly expirationMs =
-    Number(process.env.PURCHASE_EXPIRATION_MS) || 60_000;
+  /** Fallback para compras antigas sem paymentExpiresAt (padrão: 15 min). */
+  private readonly fallbackExpirationMs =
+    Number(process.env.PURCHASE_EXPIRATION_MS) || 15 * 60 * 1000;
 
   constructor(private prisma: PrismaService) {}
 
   async onApplicationBootstrap() {
-    // Evita executar durante a suíte de testes (e2e/unit).
     if (process.env.NODE_ENV === 'test') return;
 
-    // Executa UMA ÚNICA VEZ no startup para recuperar compras que expiraram durante reinício/deploy
     try {
       await this.cleanupExpiredPurchases();
     } catch (err) {
@@ -45,30 +44,32 @@ export class PurchaseCleanupService implements OnApplicationBootstrap {
       }, this.intervalMs);
 
       this.logger.debug(
-        `Serviço de limpeza periódica em background ativo (intervalo=${this.intervalMs}ms, expiração=${this.expirationMs}ms).`,
+        `Serviço de limpeza periódica em background ativo (intervalo=${this.intervalMs}ms).`,
       );
     } else {
       this.logger.log(
-        'Limpeza periódica em background desativada por padrão para preservação de cota serverless (Neon). Utilizando expiração pontual por evento e sob demanda.',
+        'Limpeza periódica em background desativada por padrão para preservação de cota serverless. Utilizando expiração pontual por evento e sob demanda.',
       );
     }
   }
 
   /**
-   * Agenda o cancelamento pontual de uma compra específica após o tempo de expiração.
-   * Não realiza polling no banco: roda apenas uma vez para o ID agendado.
+   * Agenda o cancelamento pontual de uma compra digital específica após o tempo de expiração.
+   * Não agenda timeouts maiores que 24h em memória (boletos são limpos sob demanda via paymentExpiresAt).
    */
-  schedulePurchaseTimeout(
-    purchaseId: string,
-    delayMs: number = this.expirationMs,
-  ) {
+  schedulePurchaseTimeout(purchaseId: string, delayMs: number) {
+    if (!Number.isFinite(delayMs) || delayMs <= 0) return;
+    const maxSafeDelay = 24 * 60 * 60 * 1000;
+    if (delayMs > maxSafeDelay) return;
+
     setTimeout(() => {
       void this.cancelPurchaseIfPending(purchaseId);
     }, delayMs);
   }
 
   /**
-   * Cancela uma compra específica caso ela ainda esteja com status PENDING após o timeout.
+   * Cancela uma compra digital específica caso ela ainda esteja PENDING após o timeout.
+   * Nunca cancela compras em CASH.
    */
   async cancelPurchaseIfPending(purchaseId: string) {
     try {
@@ -77,8 +78,11 @@ export class PurchaseCleanupService implements OnApplicationBootstrap {
           where: { id: purchaseId },
         });
 
-        // Cancela apenas se ainda estiver pendente (não pago nem cancelado)
-        if (p && p.status === PurchaseStatus.PENDING) {
+        if (
+          p &&
+          p.status === PurchaseStatus.PENDING &&
+          p.paymentMethod !== PaymentMethod.CASH
+        ) {
           await prisma.purchase.update({
             where: { id: p.id },
             data: { status: PurchaseStatus.CANCELLED },
@@ -105,17 +109,28 @@ export class PurchaseCleanupService implements OnApplicationBootstrap {
   }
 
   /**
-   * Varredura sob demanda para cancelar qualquer compra expirada em lote.
+   * Varredura sob demanda para cancelar compras digitais (PIX/CARD/BOLETO) expiradas.
+   * Nunca cancela compras em CASH.
    */
   async cleanupExpiredPurchases() {
     try {
-      const expirationLimit = new Date(Date.now() - this.expirationMs);
+      const now = new Date();
+      const fallbackLimit = new Date(now.getTime() - this.fallbackExpirationMs);
 
       const expiredPurchases = await this.prisma.purchase.findMany({
         where: {
           status: PurchaseStatus.PENDING,
-          paymentMethod: { in: ['PIX', 'CARD'] },
-          createdAt: { lt: expirationLimit },
+          paymentMethod: {
+            in: [PaymentMethod.PIX, PaymentMethod.CARD, PaymentMethod.BOLETO],
+          },
+          OR: [
+            { paymentExpiresAt: { lt: now } },
+            {
+              paymentExpiresAt: null,
+              paymentMethod: { in: [PaymentMethod.PIX, PaymentMethod.CARD] },
+              createdAt: { lt: fallbackLimit },
+            },
+          ],
         },
       });
 
@@ -133,8 +148,11 @@ export class PurchaseCleanupService implements OnApplicationBootstrap {
             where: { id: purchase.id },
           });
 
-          // Verifica novamente o status dentro da transação.
-          if (p && p.status === PurchaseStatus.PENDING) {
+          if (
+            p &&
+            p.status === PurchaseStatus.PENDING &&
+            p.paymentMethod !== PaymentMethod.CASH
+          ) {
             await prisma.purchase.update({
               where: { id: p.id },
               data: { status: PurchaseStatus.CANCELLED },
@@ -149,14 +167,14 @@ export class PurchaseCleanupService implements OnApplicationBootstrap {
               },
             });
             this.logger.log(
-              `Compra ${p.id} cancelada. Produto ${p.productId} liberado de volta ao catálogo.`,
+              `Compra ${p.id} cancelada por expiração. Produto ${p.productId} disponível novamente.`,
             );
           }
         });
       }
     } catch (error) {
       this.logger.error(
-        `Erro ao executar varredura de limpeza de reservas: ${getErrorMessage(error)}`,
+        `Erro ao limpar compras expiradas: ${getErrorMessage(error)}`,
       );
     }
   }

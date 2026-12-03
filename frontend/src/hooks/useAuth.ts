@@ -1,13 +1,37 @@
 import { useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '@/store/authStore';
 import { api } from '@/services/api';
 import type { UserRole } from '@/types';
 
+/** Validates that a redirect path is a safe relative in-app route. */
+export function getSafeRedirectPath(raw?: string | null): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith('/') || trimmed.startsWith('//')) return null;
+  return trimmed;
+}
+
 export function useAuth(options?: { redirect?: boolean }) {
   const { user, token, isAuthenticated, login, logout, updateUser } = useAuthStore();
   const navigate = useNavigate();
+  const location = useLocation();
   const shouldRedirect = options?.redirect ?? true;
+
+  const resolvePostAuthRoute = useCallback(() => {
+    const params = new URLSearchParams(location.search);
+    const queryRedirect = getSafeRedirectPath(params.get('redirect'));
+    if (queryRedirect) return queryRedirect;
+
+    const stateFrom = (location.state as { from?: { pathname?: string; search?: string } } | null)
+      ?.from;
+    const stateRedirect = getSafeRedirectPath(
+      stateFrom?.pathname ? `${stateFrom.pathname}${stateFrom.search || ''}` : null,
+    );
+    if (stateRedirect) return stateRedirect;
+
+    return '/buyer/qr-scanner';
+  }, [location.search, location.state]);
 
   const handleLogin = useCallback(
     async (email: string, password: string) => {
@@ -19,14 +43,13 @@ export function useAuth(options?: { redirect?: boolean }) {
         localStorage.setItem('token', userToken);
 
         if (shouldRedirect) {
-          // Redirect all users to buyer/qr-scanner (main hub)
-          navigate('/buyer/qr-scanner', { replace: true });
+          navigate(resolvePostAuthRoute(), { replace: true });
         }
       } else {
         throw new Error(result.error.message);
       }
     },
-    [login, navigate, shouldRedirect],
+    [login, navigate, resolvePostAuthRoute, shouldRedirect],
   );
 
   const handleRegister = useCallback(
@@ -39,14 +62,13 @@ export function useAuth(options?: { redirect?: boolean }) {
         localStorage.setItem('token', userToken);
 
         if (shouldRedirect) {
-          // Redirect all users to buyer/qr-scanner (main hub)
-          navigate('/buyer/qr-scanner', { replace: true });
+          navigate(resolvePostAuthRoute(), { replace: true });
         }
       } else {
         throw new Error(result.error.message);
       }
     },
-    [login, navigate, shouldRedirect],
+    [login, navigate, resolvePostAuthRoute, shouldRedirect],
   );
 
   const handleGoogleLogin = useCallback(
@@ -59,14 +81,13 @@ export function useAuth(options?: { redirect?: boolean }) {
         localStorage.setItem('token', userToken);
 
         if (shouldRedirect) {
-          // Redirect all users to buyer/qr-scanner (main hub)
-          navigate('/buyer/qr-scanner', { replace: true });
+          navigate(resolvePostAuthRoute(), { replace: true });
         }
       } else {
         throw new Error(result.error.message);
       }
     },
-    [login, navigate, shouldRedirect],
+    [login, navigate, resolvePostAuthRoute, shouldRedirect],
   );
 
   const handleLogout = useCallback(() => {

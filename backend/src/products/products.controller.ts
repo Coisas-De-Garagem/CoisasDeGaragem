@@ -271,8 +271,8 @@ export class ProductsController {
     status: 404,
     description: 'Produto não encontrado',
   })
-  reserve(@Param('id') id: string) {
-    return this.productsService.reserve(id);
+  reserve(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.productsService.reserve(id, user.userId);
   }
 
   @Patch(':id/unreserve')
@@ -280,9 +280,9 @@ export class ProductsController {
   @Roles(UserRole.USER)
   @ApiBearerAuth()
   @ApiOperation({
-    summary: 'Cancelar reserva do produto',
+    summary: 'Voltar produto para disponível',
     description:
-      'Remove a reserva de um produto. Apenas o vendedor pode cancelar.',
+      'Remove a reserva ou reverte venda em dinheiro de um produto, voltando-o para disponível. Apenas o vendedor pode realizar esta ação.',
   })
   @ApiParam({
     name: 'id',
@@ -291,7 +291,7 @@ export class ProductsController {
   })
   @ApiResponse({
     status: 200,
-    description: 'Reserva cancelada com sucesso',
+    description: 'Produto disponibilizado com sucesso',
   })
   @ApiResponse({
     status: 401,
@@ -307,6 +307,31 @@ export class ProductsController {
   })
   unreserve(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
     return this.productsService.unreserve(id, user.userId);
+  }
+
+  @Patch(':id/revert-reserved')
+  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @Roles(UserRole.USER)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Voltar produto vendido em dinheiro para reservado',
+    description:
+      'Reverte um produto vendido em dinheiro para o status reservado (compra volta para PENDING). Apenas o vendedor pode realizar esta ação.',
+  })
+  @ApiParam({
+    name: 'id',
+    description: 'ID do produto',
+    example: 'product-id',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Produto voltou para reservado com sucesso',
+  })
+  revertToReserved(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.productsService.revertToReserved(id, user.userId);
   }
 
   @Patch(':id/sold')

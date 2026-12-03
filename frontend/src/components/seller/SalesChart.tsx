@@ -148,9 +148,10 @@ export function SalesChart({ data, purchases, loading = false }: SalesChartProps
 
   const range = useMemo(() => {
     if (period === 'custom' && customStart && customEnd) {
-      const start = new Date(customStart);
-      const end = new Date(customEnd);
-      end.setHours(23, 59, 59, 999);
+      const [sy, sm, sd] = customStart.split('-').map(Number);
+      const [ey, em, ed] = customEnd.split('-').map(Number);
+      const start = new Date(sy, sm - 1, sd, 0, 0, 0, 0);
+      const end = new Date(ey, em - 1, ed, 23, 59, 59, 999);
       return buildCustomRangeBuckets(purchases, start, end);
     }
     if (period === '12m') return buildMonthlyBuckets(purchases);

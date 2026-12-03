@@ -56,8 +56,9 @@ export function usePurchases() {
   const createPurchase = useCallback(
     async (data: {
       productId: string;
-      qrCode: string;
-      paymentMethod?: 'cash' | 'card' | 'pix' | 'other';
+      qrCode?: string;
+      paymentMethod: 'pix' | 'boleto' | 'card' | 'cash';
+      taxId?: string;
       notes?: string;
     }) => {
       const result = await api.createPurchase(data);

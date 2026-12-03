@@ -1,6 +1,7 @@
 import {
   Controller,
   Post,
+  Patch,
   Body,
   Get,
   Param,
@@ -38,58 +39,13 @@ export class PurchasesController {
     description:
       'Retorna uma lista paginada de compras feitas pelo usuário autenticado',
   })
-  @ApiQuery({
-    name: 'page',
-    required: false,
-    type: Number,
-    description: 'Número da página (padrão: 1)',
-    example: 1,
-  })
-  @ApiQuery({
-    name: 'limit',
-    required: false,
-    type: Number,
-    description: 'Itens por página (padrão: 20)',
-    example: 20,
-  })
+  @ApiQuery({ name: 'page', required: false, type: Number, example: 1 })
+  @ApiQuery({ name: 'limit', required: false, type: Number, example: 20 })
   @ApiQuery({
     name: 'status',
     required: false,
     type: String,
     description: 'Filtrar por status (PENDING, COMPLETED, CANCELLED, REFUNDED)',
-    example: 'PENDING',
-  })
-  @ApiResponse({
-    status: 200,
-    description: 'Lista de compras',
-    schema: {
-      example: {
-        data: [
-          {
-            id: 'purchase-id',
-            productId: 'product-id',
-            buyerId: 'buyer-id',
-            sellerId: 'seller-id',
-            price: 1500.0,
-            currency: 'BRL',
-            status: 'PENDING',
-            paymentMethod: 'PIX',
-            purchaseDate: '2024-01-15T10:30:00.000Z',
-            notes: 'Posso retirar no fim de semana',
-            qrCodeScanned: false,
-            createdAt: '2024-01-15T10:30:00.000Z',
-            updatedAt: '2024-01-15T10:30:00.000Z',
-          },
-        ],
-        total: 1,
-        page: 1,
-        limit: 20,
-      },
-    },
-  })
-  @ApiResponse({
-    status: 401,
-    description: 'Não autorizado',
   })
   findAll(
     @CurrentUser() user: AuthenticatedUser,
@@ -111,43 +67,14 @@ export class PurchasesController {
   @Post()
   @Roles(UserRole.USER)
   @ApiOperation({
-    summary: 'Criar nova compra',
+    summary: 'Criar nova compra (arrematar produto)',
     description:
-      'Cria uma nova compra de um produto. O usuário autenticado será o comprador.',
+      'Cria uma nova compra/arremate de um produto usando PIX, BOLETO, CARD (via AbacatePay) ou CASH (dinheiro no evento).',
   })
-  @ApiResponse({
-    status: 201,
-    description: 'Compra criada com sucesso',
-    schema: {
-      example: {
-        id: 'purchase-id',
-        productId: 'product-id',
-        buyerId: 'buyer-id',
-        sellerId: 'seller-id',
-        price: 1500.0,
-        currency: 'BRL',
-        status: 'PENDING',
-        paymentMethod: 'PIX',
-        purchaseDate: '2024-01-15T10:30:00.000Z',
-        notes: 'Posso retirar no fim de semana',
-        qrCodeScanned: false,
-        createdAt: '2024-01-15T10:30:00.000Z',
-        updatedAt: '2024-01-15T10:30:00.000Z',
-      },
-    },
-  })
-  @ApiResponse({
-    status: 400,
-    description: 'Dados inválidos',
-  })
-  @ApiResponse({
-    status: 401,
-    description: 'Não autorizado',
-  })
-  @ApiResponse({
-    status: 404,
-    description: 'Produto não encontrado',
-  })
+  @ApiResponse({ status: 201, description: 'Compra criada com sucesso' })
+  @ApiResponse({ status: 400, description: 'Dados inválidos' })
+  @ApiResponse({ status: 401, description: 'Não autorizado' })
+  @ApiResponse({ status: 409, description: 'Produto já reservado ou vendido' })
   @ApiBody({ type: CreatePurchaseDto })
   create(
     @Body() createPurchaseDto: CreatePurchaseDto,
@@ -162,14 +89,6 @@ export class PurchasesController {
     summary: 'Histórico de compras',
     description: 'Retorna todo o histórico de compras do usuário autenticado',
   })
-  @ApiResponse({
-    status: 200,
-    description: 'Histórico de compras',
-  })
-  @ApiResponse({
-    status: 401,
-    description: 'Não autorizado',
-  })
   getHistory(@CurrentUser() user: AuthenticatedUser) {
     return this.purchasesService.findAllByBuyer(user?.userId);
   }
@@ -180,34 +99,13 @@ export class PurchasesController {
     summary: 'Histórico de vendas',
     description: 'Retorna todo o histórico de vendas do usuário autenticado',
   })
-  @ApiQuery({
-    name: 'page',
-    required: false,
-    type: Number,
-    description: 'Número da página (padrão: 1)',
-    example: 1,
-  })
-  @ApiQuery({
-    name: 'limit',
-    required: false,
-    type: Number,
-    description: 'Itens por página (padrão: 20)',
-    example: 20,
-  })
+  @ApiQuery({ name: 'page', required: false, type: Number, example: 1 })
+  @ApiQuery({ name: 'limit', required: false, type: Number, example: 20 })
   @ApiQuery({
     name: 'status',
     required: false,
     type: String,
     description: 'Filtrar por status (PENDING, COMPLETED, CANCELLED, REFUNDED)',
-    example: 'COMPLETED',
-  })
-  @ApiResponse({
-    status: 200,
-    description: 'Histórico de vendas',
-  })
-  @ApiResponse({
-    status: 401,
-    description: 'Não autorizado',
   })
   getSales(
     @CurrentUser() user: AuthenticatedUser,
@@ -226,32 +124,45 @@ export class PurchasesController {
     );
   }
 
+  @Patch(':id/confirm-cash')
+  @Roles(UserRole.USER)
+  @ApiOperation({
+    summary: 'Confirmar recebimento em dinheiro',
+    description:
+      'Permite ao vendedor confirmar o pagamento presencial em dinheiro, marcando a venda como concluída e o produto como vendido.',
+  })
+  @ApiParam({ name: 'id', description: 'ID da venda' })
+  confirmCash(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.purchasesService.confirmCashPurchase(id, user.userId);
+  }
+
+  @Patch(':id/revert-cash')
+  @Roles(UserRole.USER)
+  @ApiOperation({
+    summary: 'Reverter venda/reserva em dinheiro',
+    description:
+      'Permite ao vendedor voltar o produto para disponível (cancelando a reserva/venda) ou de vendido para reservado.',
+  })
+  @ApiParam({ name: 'id', description: 'ID da venda' })
+  revertCash(
+    @Param('id') id: string,
+    @Body('targetStatus') targetStatus: 'available' | 'reserved' | undefined,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    const safeTarget = targetStatus === 'reserved' ? 'reserved' : 'available';
+    return this.purchasesService.revertCashPurchase(
+      id,
+      user.userId,
+      safeTarget,
+    );
+  }
+
   @Get(':id')
   @ApiOperation({
     summary: 'Buscar compra por ID',
     description: 'Retorna os detalhes de uma compra específica',
   })
-  @ApiParam({
-    name: 'id',
-    description: 'ID da compra',
-    example: 'purchase-id',
-  })
-  @ApiResponse({
-    status: 200,
-    description: 'Detalhes da compra',
-  })
-  @ApiResponse({
-    status: 401,
-    description: 'Não autorizado',
-  })
-  @ApiResponse({
-    status: 403,
-    description: 'Sem permissão para ver esta compra',
-  })
-  @ApiResponse({
-    status: 404,
-    description: 'Compra não encontrada',
-  })
+  @ApiParam({ name: 'id', description: 'ID da compra' })
   findOne(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
     return this.purchasesService.findOne(id, user.userId);
   }

@@ -9,6 +9,7 @@ export interface User {
   role: UserRole;
   avatarUrl?: string;
   phone?: string;
+  taxId?: string;
   createdAt: string;
   updatedAt: string;
   isActive: boolean;
@@ -61,30 +62,57 @@ export interface Product {
   locationId?: string;
   location?: Location;
   seller?: User;
+  purchases?: Array<{
+    id: string;
+    status: PurchaseStatus | string;
+    paymentMethod?: PaymentMethod | string;
+    price?: number | string;
+    purchaseDate?: string;
+    buyerId?: string;
+    buyer?: { id: string; name: string; email: string };
+  }>;
   createdAt: string;
   updatedAt: string;
 }
 
 // Purchase Types
 export type PurchaseStatus = 'pending' | 'completed' | 'cancelled' | 'refunded';
-export type PaymentMethod = 'cash' | 'card' | 'pix' | 'other';
+export type PaymentMethod = 'pix' | 'boleto' | 'card' | 'cash';
 
 export interface Purchase {
   id: string;
   productId: string;
   product?: Product;
   buyerId: string;
+  buyer?: { id: string; name: string; email: string };
   sellerId: string;
   seller?: User;
   price: number;
   currency: string;
   purchaseDate: string;
   status: PurchaseStatus | string; // Allow string for backend uppercase values
-  paymentMethod?: PaymentMethod;
+  paymentMethod?: PaymentMethod | string;
+  paymentChargeId?: string | null;
+  paymentUrl?: string | null;
+  pixCode?: string | null;
+  pixQrCode?: string | null;
+  boletoBarcode?: string | null;
+  boletoDigitableLine?: string | null;
+  paymentExpiresAt?: string | null;
   notes?: string;
   qrCodeScanned: boolean;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface CreatePurchaseResponse extends Purchase {
+  paymentUrl?: string | null;
+  qrCode?: string | null;
+  pixKey?: string | null;
+  chargeId?: string | null;
+  boletoBarcode?: string | null;
+  boletoDigitableLine?: string | null;
+  expiresInSeconds?: number | null;
 }
 
 // QR Code Types
@@ -229,8 +257,9 @@ export interface UpdateProductRequest {
 
 export interface CreatePurchaseRequest {
   productId: string;
-  qrCode: string;
-  paymentMethod?: PaymentMethod;
+  qrCode?: string;
+  paymentMethod: PaymentMethod;
+  taxId?: string;
   notes?: string;
 }
 

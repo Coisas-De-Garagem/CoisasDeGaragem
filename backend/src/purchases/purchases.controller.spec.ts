@@ -35,7 +35,7 @@ describe('PurchasesController', () => {
     });
 
     await controller.getSales(
-      { userId: 'seller-1', email: 'seller@test.com', role: 'USER' as never },
+      { userId: 'seller-1', email: 'seller@test.com', role: 'USER' },
       '2',
       '50',
       'COMPLETED',

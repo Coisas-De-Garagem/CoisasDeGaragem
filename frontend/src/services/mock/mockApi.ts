@@ -426,7 +426,15 @@ export const mockApi = {
       return error;
     }
 
-    const newPurchase: Purchase & { paymentUrl?: string; qrCode?: string; pixKey?: string; chargeId?: string; expiresInSeconds?: number } = {
+    const newPurchase: Purchase & {
+      paymentUrl?: string | null;
+      qrCode?: string | null;
+      pixKey?: string | null;
+      chargeId?: string | null;
+      boletoBarcode?: string | null;
+      boletoDigitableLine?: string | null;
+      expiresInSeconds?: number | null;
+    } = {
       id: 'purchase-' + Date.now(),
       productId: data.productId,
       buyerId: 'user-2', // Mock buyer ID
@@ -441,19 +449,49 @@ export const mockApi = {
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       // gitleaks:allow
-      pixKey: 'mock-pix-copia-e-cola-chave-teste',
-      qrCode: 'https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=pix-mock-test',
-      chargeId: 'charge-mock-123',
-      expiresInSeconds: 300,
+      pixKey: data.paymentMethod === 'pix' || data.paymentMethod === 'boleto' ? 'mock-pix-copia-e-cola-chave-teste' : null,
+      qrCode: data.paymentMethod === 'pix' || data.paymentMethod === 'boleto' ? 'https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=pix-mock-test' : null,
+      paymentUrl: data.paymentMethod === 'card' || data.paymentMethod === 'boleto' ? 'https://app.abacatepay.com/pay/mock-demo' : null,
+      boletoBarcode: data.paymentMethod === 'boleto' ? '00191878900000050000000002759288002193297817' : null,
+      boletoDigitableLine: data.paymentMethod === 'boleto' ? '00190000090275928800021932978170187890000005000' : null,
+      chargeId: data.paymentMethod === 'cash' ? null : 'charge-mock-123',
+      expiresInSeconds: data.paymentMethod === 'cash' ? null : 900,
     };
 
     mockPurchases.push(newPurchase);
 
-    const success: ApiResponse<Purchase & { paymentUrl?: string; qrCode?: string; pixKey?: string; chargeId?: string; expiresInSeconds?: number }> = {
+    const success: ApiResponse<typeof newPurchase> = {
       success: true,
       data: newPurchase,
     };
     return success;
+  },
+
+  confirmCashPurchase: async (purchaseId: string): Promise<ApiResponse<Purchase>> => {
+    await delay(200);
+    const purchase = mockPurchases.find((p) => p.id === purchaseId);
+    if (purchase) {
+      purchase.status = 'completed';
+    }
+    return {
+      success: true,
+      data: purchase || mockPurchases[0],
+    };
+  },
+
+  revertCashPurchase: async (
+    purchaseId: string,
+    targetStatus: 'available' | 'reserved' = 'available',
+  ): Promise<ApiResponse<Purchase>> => {
+    await delay(200);
+    const purchase = mockPurchases.find((p) => p.id === purchaseId);
+    if (purchase) {
+      purchase.status = targetStatus === 'reserved' ? 'pending' : 'cancelled';
+    }
+    return {
+      success: true,
+      data: purchase || mockPurchases[0],
+    };
   },
 
   // Simulate Payment
