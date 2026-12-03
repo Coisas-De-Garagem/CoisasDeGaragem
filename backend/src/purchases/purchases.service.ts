@@ -8,6 +8,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CreatePurchaseDto } from './dto/create-purchase.dto';
 import { AbacatePayService } from '../payments/abacatepay.service';
 import { PurchaseCleanupService } from './purchase-cleanup.service';
+import { resolveCheckoutExpiresInSeconds } from './checkout-expiration.util';
 
 @Injectable()
 export class PurchasesService {
@@ -62,7 +63,7 @@ export class PurchasesService {
       let qrCode: string | null = null;
       let pixKey: string | null = null;
       let chargeId: string | null = null;
-      const expiresInSeconds = 60; // Checkout expires in 60 seconds (for testing)
+      const expiresInSeconds = resolveCheckoutExpiresInSeconds();
 
       // Handle Abacate Pay integration for digital payment methods (PIX, CARD)
       if (
@@ -119,6 +120,7 @@ export class PurchasesService {
             purchaseId: purchase.id,
             apProductId,
             paymentMethod: createPurchaseDto.paymentMethod,
+            expiresInSeconds,
           });
           paymentUrl = checkout.url;
           chargeId = checkout.id;
@@ -141,7 +143,7 @@ export class PurchasesService {
     ) {
       this.purchaseCleanupService.schedulePurchaseTimeout(
         result.id,
-        (result.expiresInSeconds || 60) * 1000,
+        result.expiresInSeconds * 1000,
       );
     }
 
