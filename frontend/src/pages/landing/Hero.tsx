@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import gsap from 'gsap';
 import { useGSAP } from '@gsap/react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faQrcode, faArrowRight } from '@fortawesome/free-solid-svg-icons';
+import { faQrcode, faArrowRight, faRightToBracket } from '@fortawesome/free-solid-svg-icons';
 import { Button } from '@/components/common/Button';
 import { BackgroundScene } from '@/components/layout/BackgroundScene';
 
@@ -33,35 +33,50 @@ export function Hero() {
         <div className="absolute inset-0 bg-gradient-to-b from-background via-background/50 to-background dark:via-background/70" />
       </div>
 
-      <div className="max-w-3xl mx-auto px-4 sm:px-6 pt-16 pb-12 sm:pt-24 sm:pb-16 text-center">
-        <span className="inline-flex items-center gap-2 text-xs font-medium bg-surface/90 backdrop-blur text-primary px-3 py-1 rounded-full mb-5">
+      <div className="max-w-3xl mx-auto px-5 sm:px-6 pt-12 pb-12 sm:pt-24 sm:pb-16 text-center">
+        <span className="inline-flex items-center gap-2 text-xs font-medium bg-surface/90 backdrop-blur border border-border/60 text-primary px-3 py-1 rounded-full mb-5 shadow-sm">
           <FontAwesomeIcon icon={faQrcode} className="w-3.5 h-3.5" />
           O seu Marketplace de garage sales
         </span>
 
         <h1
           ref={titleRef}
-          className="text-4xl sm:text-5xl font-semibold text-text-main leading-tight tracking-tight"
+          className="text-3xl sm:text-5xl font-semibold text-text-main leading-tight tracking-tight"
         >
-          Compre e venda peças únicas<br />em garage sales perto de você
+          Compre e venda peças únicas<br className="hidden sm:inline" /> em garage sales perto de você
         </h1>
 
         <p
           ref={textRef}
-          className="mt-5 text-lg text-text-main/80 leading-relaxed max-w-xl mx-auto"
+          className="mt-4 sm:mt-5 text-base sm:text-lg text-text-main/80 leading-relaxed max-w-xl mx-auto"
         >
           Anuncie seus produtos, gere QR codes e venda na hora. Compre escaneando
-          e pague com PIX, cartão ou dinheiro.
+          e pague com PIX, boleto, cartão ou dinheiro.
         </p>
 
-        <div ref={buttonsRef} className="mt-8 flex flex-col sm:flex-row gap-3 justify-center">
-          <Link to="/auth/register">
-            <Button variant="primary" size="lg" rightIcon={<FontAwesomeIcon icon={faArrowRight} />}>
+        <div
+          ref={buttonsRef}
+          className="mt-8 w-full max-w-xs sm:max-w-none mx-auto flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-center"
+        >
+          <Link to="/auth/register" className="w-full sm:w-auto">
+            <Button
+              variant="primary"
+              size="lg"
+              fullWidth
+              className="h-12 px-6 rounded-xl shadow-lg shadow-primary/25 font-semibold"
+              rightIcon={<FontAwesomeIcon icon={faArrowRight} className="w-4 h-4" />}
+            >
               Começar agora
             </Button>
           </Link>
-          <Link to="/auth/login">
-            <Button variant="outline" size="lg" className="bg-surface/90 backdrop-blur">
+          <Link to="/auth/login" className="w-full sm:w-auto">
+            <Button
+              variant="secondary"
+              size="lg"
+              fullWidth
+              className="h-12 px-6 rounded-xl font-semibold"
+              leftIcon={<FontAwesomeIcon icon={faRightToBracket} className="w-4 h-4 text-primary" />}
+            >
               Já tenho conta
             </Button>
           </Link>

@@ -105,19 +105,23 @@ export function Header() {
                 {link.label}
               </Link>
             ))}
-            <div className="pt-2 mt-2 border-t border-border grid grid-cols-2 gap-2">
+            <div className="pt-3 mt-2 border-t border-border grid grid-cols-2 gap-2.5">
               {isAuthenticated ? (
                 <>
                   <Link to="/buyer/qr-scanner" onClick={() => setMenuOpen(false)}>
-                    <Button variant="outline" size="sm" fullWidth>Comprar</Button>
+                    <Button variant="secondary" size="md" fullWidth className="rounded-xl">
+                      Comprar
+                    </Button>
                   </Link>
                   <Link to="/seller/dashboard" onClick={() => setMenuOpen(false)}>
-                    <Button variant="primary" size="sm" fullWidth>Vender</Button>
+                    <Button variant="primary" size="md" fullWidth className="rounded-xl">
+                      Vender
+                    </Button>
                   </Link>
                   <button
                     type="button"
                     onClick={handleLogout}
-                    className="col-span-2 px-3 py-2.5 rounded-md text-sm font-medium text-error hover:bg-error/10 transition-colors text-left"
+                    className="col-span-2 px-3 py-2.5 rounded-xl text-sm font-medium text-error hover:bg-error/10 transition-colors text-center"
                   >
                     Sair da conta
                   </button>
@@ -125,10 +129,14 @@ export function Header() {
               ) : (
                 <>
                   <Link to="/auth/login" onClick={() => setMenuOpen(false)}>
-                    <Button variant="outline" size="sm" fullWidth>Entrar</Button>
+                    <Button variant="secondary" size="md" fullWidth className="rounded-xl">
+                      Entrar
+                    </Button>
                   </Link>
                   <Link to="/auth/register" onClick={() => setMenuOpen(false)}>
-                    <Button variant="primary" size="sm" fullWidth>Cadastrar</Button>
+                    <Button variant="primary" size="md" fullWidth className="rounded-xl">
+                      Cadastrar
+                    </Button>
                   </Link>
                 </>
               )}
