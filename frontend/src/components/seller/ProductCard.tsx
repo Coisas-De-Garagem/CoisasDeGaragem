@@ -221,38 +221,102 @@ export function ProductCard({
           </div>
 
           {/* Ações de status */}
-          {showActions && onStatusChange && !product.isSold && (
-            <div className="flex gap-2 mt-4">
-              {!product.isAvailable && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="flex-1"
-                  leftIcon={<FontAwesomeIcon icon={faRotateLeft} className="w-3.5 h-3.5" />}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onStatusChange(product.id, 'available');
-                  }}
-                >
-                  Disponibilizar
-                </Button>
-              )}
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="flex-1 !border-emerald-500/40 !bg-emerald-500/10 !text-emerald-700 dark:!text-emerald-300 hover:!bg-emerald-500/20 hover:!border-emerald-500/60 font-semibold"
-                leftIcon={<FontAwesomeIcon icon={faCircleCheck} className="w-3.5 h-3.5" />}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onStatusChange(product.id, 'sold');
-                }}
-              >
-                Marcar como vendido
-              </Button>
-            </div>
-          )}
+          {showActions && onStatusChange && (() => {
+            const latestPurchase = product.purchases?.[0];
+            const method = (latestPurchase?.paymentMethod || '').toUpperCase();
+            const isOnlinePaid =
+              product.isSold &&
+              (method === 'PIX' || method === 'BOLETO' || method === 'CARD');
+            const paymentBadgeLabel: Record<string, string> = {
+              PIX: 'PIX',
+              BOLETO: 'Boleto',
+              CARD: 'Cartão',
+              CASH: 'Dinheiro',
+            };
+
+            return (
+              <div className="mt-4 space-y-2">
+                {latestPurchase && (product.isReserved || product.isSold) && (
+                  <p className="text-xs text-text-muted">
+                    {product.isSold ? 'Vendido' : 'Reservado'} via{' '}
+                    <span className="font-semibold text-text-main">
+                      {paymentBadgeLabel[method] || 'Dinheiro'}
+                    </span>
+                    {latestPurchase.buyer?.name &&
+                    latestPurchase.buyerId !== product.sellerId
+                      ? ` · ${latestPurchase.buyer.name}`
+                      : ''}
+                  </p>
+                )}
+
+                {isOnlinePaid ? (
+                  <div className="text-xs text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded-md px-2.5 py-1.5 font-medium">
+                    Pago online via AbacatePay ({paymentBadgeLabel[method]})
+                  </div>
+                ) : product.isSold ? (
+                  <div className="flex gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="flex-1"
+                      leftIcon={<FontAwesomeIcon icon={faRotateLeft} className="w-3.5 h-3.5" />}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onStatusChange(product.id, 'available');
+                      }}
+                    >
+                      Disponibilizar
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="flex-1"
+                      leftIcon={<FontAwesomeIcon icon={faRotateLeft} className="w-3.5 h-3.5" />}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onStatusChange(product.id, 'reserved');
+                      }}
+                    >
+                      Voltar p/ Reservado
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="flex gap-2">
+                    {!product.isAvailable && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="flex-1"
+                        leftIcon={<FontAwesomeIcon icon={faRotateLeft} className="w-3.5 h-3.5" />}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onStatusChange(product.id, 'available');
+                        }}
+                      >
+                        Disponibilizar
+                      </Button>
+                    )}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="flex-1 !border-emerald-500/40 !bg-emerald-500/10 !text-emerald-700 dark:!text-emerald-300 hover:!bg-emerald-500/20 hover:!border-emerald-500/60 font-semibold"
+                      leftIcon={<FontAwesomeIcon icon={faCircleCheck} className="w-3.5 h-3.5" />}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onStatusChange(product.id, 'sold');
+                      }}
+                    >
+                      {product.isReserved ? 'Confirmar venda' : 'Marcar como vendido'}
+                    </Button>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {/* Meta */}
           <div className="flex items-center gap-1.5 mt-4 pt-3 border-t border-border text-xs text-text-subtle">

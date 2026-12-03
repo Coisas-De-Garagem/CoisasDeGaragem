@@ -182,12 +182,19 @@ export default function ProductsPage() {
     try {
       let result;
       if (status === 'available') result = await api.unreserveProduct(productId);
+      else if (status === 'reserved') result = await api.revertProductToReserved(productId);
       else if (status === 'sold') result = await api.markProductAsSold(productId);
       else return;
 
       if (result.success) {
         updateProduct(productId, result.data);
-        notify('success', 'Status atualizado', 'O status do produto foi atualizado.');
+        const message =
+          status === 'available'
+            ? 'Produto voltou a ficar disponível para arremate.'
+            : status === 'reserved'
+              ? 'Produto voltou para o status reservado (pendente em dinheiro).'
+              : 'Venda confirmada! Produto marcado como vendido e contabilizado nas métricas.';
+        notify('success', 'Status atualizado', message);
       } else {
         notify('error', 'Erro ao alterar status', result.error?.message || 'Tente novamente.');
       }

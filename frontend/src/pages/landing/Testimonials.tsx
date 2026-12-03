@@ -44,8 +44,22 @@ export function Testimonials() {
   }, []);
 
   useEffect(() => {
-    fetchTestimonials();
-  }, [fetchTestimonials]);
+    let active = true;
+    const loadInitial = async () => {
+      try {
+        const result = await api.getTestimonials({ isFeatured: true, isVisible: true, limit: 9 });
+        if (active && result.success) setTestimonials(result.data);
+      } catch (error) {
+        console.error('Failed to fetch testimonials:', error);
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void loadInitial();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleOpenReviewModal = () => {
     if (isAuthenticated) {

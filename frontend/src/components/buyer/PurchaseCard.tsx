@@ -31,9 +31,9 @@ const statusConfig: Record<string, { label: string; variant: 'warning' | 'succes
 
 const paymentLabel: Record<string, string> = {
   PIX: 'PIX',
-  CARD: 'Cartão',
+  BOLETO: 'Boleto',
+  CARD: 'Cartão de Crédito',
   CASH: 'Dinheiro',
-  OTHER: 'Outro',
 };
 
 export function PurchaseCard({ purchase, onViewDetails }: PurchaseCardProps) {

@@ -220,6 +220,30 @@ export function isValidProductCondition(condition: string): boolean {
  * Validate payment method
  */
 export function isValidPaymentMethod(method: string): boolean {
-  const validMethods = ['cash', 'card', 'pix', 'other'];
-  return validMethods.includes(method);
+  const validMethods = ['pix', 'boleto', 'card', 'cash'];
+  return validMethods.includes(method.toLowerCase());
+}
+
+/** Validates basic CPF (11 digits) or CNPJ (14 digits) length and non-repeated digits. */
+export function isValidTaxId(taxId: string): boolean {
+  const digits = taxId.replace(/\D/g, '');
+  if (digits.length !== 11 && digits.length !== 14) return false;
+  if (/^(\d)\1+$/.test(digits)) return false;
+  return true;
+}
+
+/** Formats CPF (000.000.000-00) or CNPJ (00.000.000/0000-00) progressively. */
+export function formatTaxIdInput(value: string): string {
+  const digits = value.replace(/\D/g, '').slice(0, 14);
+  if (digits.length <= 11) {
+    return digits
+      .replace(/(\d{3})(\d)/, '$1.$2')
+      .replace(/(\d{3})(\d)/, '$1.$2')
+      .replace(/(\d{3})(\d{1,2})$/, '$1-$2');
+  }
+  return digits
+    .replace(/^(\d{2})(\d)/, '$1.$2')
+    .replace(/^(\d{2})\.(\d{3})(\d)/, '$1.$2.$3')
+    .replace(/\.(\d{3})(\d)/, '.$1/$2')
+    .replace(/(\d{4})(\d{1,2})$/, '$1-$2');
 }

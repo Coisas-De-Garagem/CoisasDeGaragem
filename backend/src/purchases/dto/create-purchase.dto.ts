@@ -11,14 +11,26 @@ export class CreatePurchaseDto {
   @IsString()
   productId: string;
 
-  @ApiPropertyOptional({
+  @ApiProperty({
     enum: PaymentMethod,
     example: PaymentMethod.PIX,
-    description: 'Método de pagamento (CASH, CARD, PIX, OTHER)',
+    description: 'Método de pagamento permitido (PIX, BOLETO, CARD, CASH)',
+  })
+  @IsNotEmpty({ message: 'Selecione uma forma de pagamento.' })
+  @IsEnum(PaymentMethod, {
+    message:
+      'Forma de pagamento inválida. Use PIX, BOLETO, CARD ou CASH (dinheiro no evento).',
+  })
+  paymentMethod: PaymentMethod;
+
+  @ApiPropertyOptional({
+    example: '12345678909',
+    description:
+      'CPF ou CNPJ do comprador (obrigatório para pagamento via BOLETO)',
   })
   @IsOptional()
-  @IsEnum(PaymentMethod)
-  paymentMethod?: PaymentMethod;
+  @IsString()
+  taxId?: string;
 
   @ApiPropertyOptional({
     example: 'Posso retirar no fim de semana',

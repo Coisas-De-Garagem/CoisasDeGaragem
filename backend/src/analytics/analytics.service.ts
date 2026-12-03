@@ -47,6 +47,7 @@ export class AnalyticsService {
       by: ['buyerId'],
       where: {
         sellerId,
+        buyerId: { not: sellerId },
         status: PurchaseStatus.COMPLETED,
       },
     });

@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { LoginForm } from '@/components/auth/LoginForm';
 import { AuthLayout } from '@/components/auth/AuthLayout';
@@ -10,9 +10,11 @@ import type { LoginFormData } from '@/utils/validationSchemas';
 
 export default function LoginPage() {
   const { login, loginWithGoogle } = useAuth();
+  const location = useLocation();
   const [loading, setLoading] = useState(false);
   const { addNotification } = useUIStore();
   const notify = useMemo(() => makeNotifier(addNotification), [addNotification]);
+  const registerLink = location.search ? `/auth/register${location.search}` : '/auth/register';
 
   const handleGoogleCredential = useCallback(
     async (credential: string) => {
@@ -57,7 +59,7 @@ export default function LoginPage() {
       footer={
         <>
           Não tem uma conta?{' '}
-          <Link to="/auth/register" className="text-primary font-medium hover:underline">
+          <Link to={registerLink} className="text-primary font-medium hover:underline">
             Cadastre-se
           </Link>
         </>

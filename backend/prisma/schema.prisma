@@ -27,10 +27,10 @@ enum PurchaseStatus {
 }
 
 enum PaymentMethod {
-  CASH
-  CARD
   PIX
-  OTHER
+  BOLETO
+  CARD
+  CASH
 }
 
 enum EventStatus {
@@ -49,6 +49,7 @@ model User {
   role      UserRole
   avatarUrl String?
   phone     String?
+  taxId     String?
   isActive  Boolean  @default(true)
 
   createdAt DateTime @default(now())
@@ -117,7 +118,16 @@ model Purchase {
   
   status        PurchaseStatus @default(PENDING)
   paymentMethod PaymentMethod?
-  
+
+  paymentChargeId     String?
+  paymentUrl          String?
+  pixCode             String?
+  pixQrCode           String?
+  boletoBarcode       String?
+  boletoDigitableLine String?
+  paymentExpiresAt    DateTime?
+  lastWebhookEventId  String?
+
   purchaseDate  DateTime       @default(now())
   notes         String?
   
@@ -127,6 +137,8 @@ model Purchase {
   updatedAt     DateTime       @updatedAt
 
   review        Review?
+
+  @@index([paymentChargeId])
 }
 
 /// Garage sale / evento do vendedor. Abstrai um "brechó" que agrupa produtos,

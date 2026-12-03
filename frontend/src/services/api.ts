@@ -1,4 +1,5 @@
 import { mockApi } from './mock/mockApi';
+import { useAuthStore } from '@/store/authStore';
 import type {
   LoginRequest,
   LoginResponse,
@@ -12,6 +13,7 @@ import type {
   Purchase,
   PurchaseFilters,
   CreatePurchaseRequest,
+  CreatePurchaseResponse,
   ScanQRCodeRequest,
   AnalyticsData,
   AnalyticsParams,
@@ -95,30 +97,55 @@ function buildQueryString(params?: object): string {
   return `?${queryParams.toString()}`;
 }
 
+function getAuthToken(): string | null {
+  return localStorage.getItem('token') || useAuthStore.getState().token;
+}
+
+function authHeaders(): Record<string, string> {
+  const token = getAuthToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
 // Helper function to make API requests
 async function fetchApi<T>(
   endpoint: string,
   options?: RequestInit,
 ): Promise<ApiResult<T>> {
   try {
+    const mergedHeaders = {
+      'Content-Type': 'application/json',
+      ...options?.headers,
+    } as Record<string, string>;
+
     const response = await fetch(`${API_BASE_URL}${endpoint}`, {
       ...options,
-      headers: {
-        'Content-Type': 'application/json',
-        ...options?.headers,
-      },
+      headers: mergedHeaders,
     });
 
     if (!response.ok) {
-      const errorData = await response.json();
+      let errorData: { error?: string; message?: string | string[] } = {};
+      try {
+        errorData = await response.json();
+      } catch {
+        errorData = { message: response.statusText };
+      }
+
+      // If an authenticated request fails with 401 (expired/invalid JWT), clear stale session
+      if (response.status === 401 && mergedHeaders.Authorization) {
+        localStorage.removeItem('token');
+        useAuthStore.getState().logout();
+      }
+
       console.error('API Error [%s]:', endpoint, response.status, errorData);
       return {
         success: false,
         error: {
           code: errorData.error || response.status.toString(),
-          message: Array.isArray(errorData.message) ? errorData.message.join(', ') : (errorData.message || response.statusText),
-          details: errorData,
-        }
+          message: Array.isArray(errorData.message)
+            ? errorData.message.join(', ')
+            : errorData.message || response.statusText,
+          details: errorData as Record<string, string[]>,
+        },
       };
     }
 
@@ -314,18 +341,27 @@ export const api = {
     }
     return fetchApi<Product>(`/products/${id}/reserve`, {
       method: 'PATCH',
+      headers: authHeaders(),
     });
   },
 
   unreserveProduct: async (id: string): Promise<ApiResult<Product>> => {
     if (ENABLE_MOCK_DATA) {
-      return mockApi.updateProduct(id, { isAvailable: true, isReserved: false });
+      return mockApi.updateProduct(id, { isAvailable: true, isReserved: false, isSold: false });
     }
     return fetchApi<Product>(`/products/${id}/unreserve`, {
       method: 'PATCH',
-      headers: {
-        Authorization: `Bearer ${localStorage.getItem('token')}`,
-      },
+      headers: authHeaders(),
+    });
+  },
+
+  revertProductToReserved: async (id: string): Promise<ApiResult<Product>> => {
+    if (ENABLE_MOCK_DATA) {
+      return mockApi.updateProduct(id, { isAvailable: false, isReserved: true, isSold: false });
+    }
+    return fetchApi<Product>(`/products/${id}/revert-reserved`, {
+      method: 'PATCH',
+      headers: authHeaders(),
     });
   },
 
@@ -335,9 +371,7 @@ export const api = {
     }
     return fetchApi<Product>(`/products/${id}/sold`, {
       method: 'PATCH',
-      headers: {
-        Authorization: `Bearer ${localStorage.getItem('token')}`,
-      },
+      headers: authHeaders(),
     });
   },
 
@@ -443,26 +477,49 @@ export const api = {
 
   createPurchase: async (
     data: CreatePurchaseRequest,
-  ): Promise<ApiResult<Purchase & { paymentUrl?: string; qrCode?: string; pixKey?: string; chargeId?: string; expiresInSeconds?: number }>> => {
+  ): Promise<ApiResult<CreatePurchaseResponse>> => {
     if (ENABLE_MOCK_DATA) {
       return mockApi.createPurchase(data);
     }
 
     // Explicitly build the payload to avoid sending extra fields like qrCode
-    const payload = {
+    const payload: Record<string, unknown> = {
       productId: data.productId,
       paymentMethod: data.paymentMethod?.toUpperCase(),
       notes: data.notes,
     };
+    if (data.taxId) {
+      payload.taxId = data.taxId;
+    }
 
-    console.log('Sending purchase payload:', payload);
-
-    return fetchApi<Purchase & { paymentUrl?: string; qrCode?: string; pixKey?: string; chargeId?: string; expiresInSeconds?: number }>('/purchases', {
+    return fetchApi<CreatePurchaseResponse>('/purchases', {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${localStorage.getItem('token')}`,
-      },
+      headers: authHeaders(),
       body: JSON.stringify(payload),
+    });
+  },
+
+  confirmCashPurchase: async (purchaseId: string): Promise<ApiResult<Purchase>> => {
+    if (ENABLE_MOCK_DATA) {
+      return mockApi.confirmCashPurchase(purchaseId);
+    }
+    return fetchApi<Purchase>(`/purchases/${purchaseId}/confirm-cash`, {
+      method: 'PATCH',
+      headers: authHeaders(),
+    });
+  },
+
+  revertCashPurchase: async (
+    purchaseId: string,
+    targetStatus: 'available' | 'reserved' = 'available',
+  ): Promise<ApiResult<Purchase>> => {
+    if (ENABLE_MOCK_DATA) {
+      return mockApi.revertCashPurchase(purchaseId, targetStatus);
+    }
+    return fetchApi<Purchase>(`/purchases/${purchaseId}/revert-cash`, {
+      method: 'PATCH',
+      headers: authHeaders(),
+      body: JSON.stringify({ targetStatus }),
     });
   },
 
@@ -472,6 +529,7 @@ export const api = {
     }
     return fetchApi<PaymentSimulationResult>('/payments/simulate', {
       method: 'POST',
+      headers: authHeaders(),
       body: JSON.stringify({ chargeId, purchaseId }),
     });
   },

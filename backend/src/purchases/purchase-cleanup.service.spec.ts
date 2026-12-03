@@ -44,6 +44,7 @@ describe('PurchaseCleanupService', () => {
       const pendingPurchase = {
         id: 'purchase-1',
         productId: 'prod-1',
+        paymentMethod: 'PIX',
         status: PurchaseStatus.PENDING,
       };
 

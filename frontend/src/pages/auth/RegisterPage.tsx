@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { RegisterForm } from '@/components/auth/RegisterForm';
 import { AuthLayout } from '@/components/auth/AuthLayout';
@@ -9,9 +9,11 @@ import type { RegisterFormData } from '@/utils/validationSchemas';
 
 export default function RegisterPage() {
   const { register } = useAuth();
+  const location = useLocation();
   const [loading, setLoading] = useState(false);
   const { addNotification } = useUIStore();
   const notify = makeNotifier(addNotification);
+  const loginLink = location.search ? `/auth/login${location.search}` : '/auth/login';
 
   const handleSubmit = async (data: RegisterFormData) => {
     setLoading(true);
@@ -31,7 +33,7 @@ export default function RegisterPage() {
       footer={
         <>
           Já tem uma conta?{' '}
-          <Link to="/auth/login" className="text-primary font-medium hover:underline">
+          <Link to={loginLink} className="text-primary font-medium hover:underline">
             Entrar
           </Link>
         </>

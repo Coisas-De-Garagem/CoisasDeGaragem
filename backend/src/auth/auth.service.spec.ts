@@ -56,7 +56,7 @@ describe('AuthService', () => {
     it('throws when GOOGLE_CLIENT_ID is not configured without calling fetch', async () => {
       configService.get.mockReturnValue(undefined);
       const fetchMock = jest.fn();
-      global.fetch = fetchMock as unknown as typeof fetch;
+      global.fetch = fetchMock;
 
       await expect(service.googleLogin('any-token')).rejects.toThrow(
         new UnauthorizedException('Login com Google não configurado'),
@@ -69,7 +69,7 @@ describe('AuthService', () => {
       global.fetch = jest.fn().mockResolvedValue({
         ok: false,
         status: 400,
-      }) as unknown as typeof fetch;
+      });
 
       await expect(service.googleLogin('bad-token')).rejects.toThrow(
         new UnauthorizedException('Invalid Google token'),
@@ -85,7 +85,7 @@ describe('AuthService', () => {
           email: 'user@example.com',
           email_verified: 'true',
         }),
-      }) as unknown as typeof fetch;
+      });
 
       await expect(service.googleLogin('valid-token')).rejects.toThrow(
         new UnauthorizedException('Token audience mismatch'),
@@ -101,7 +101,7 @@ describe('AuthService', () => {
           email: 'user@example.com',
           email_verified: 'false',
         }),
-      }) as unknown as typeof fetch;
+      });
 
       await expect(service.googleLogin('valid-token')).rejects.toThrow(
         new UnauthorizedException('Google email not verified'),
@@ -119,7 +119,7 @@ describe('AuthService', () => {
           name: 'Existing User',
           picture: 'https://lh3.googleusercontent.com/avatar.png',
         }),
-      }) as unknown as typeof fetch;
+      });
 
       usersService.findOne.mockResolvedValue({
         id: 'user-1',
@@ -161,7 +161,7 @@ describe('AuthService', () => {
           name: 'New User',
           picture: 'https://lh3.googleusercontent.com/new.png',
         }),
-      }) as unknown as typeof fetch;
+      });
 
       usersService.findOne.mockResolvedValue(null);
       usersService.create.mockResolvedValue({
