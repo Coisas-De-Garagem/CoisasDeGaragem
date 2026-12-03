@@ -2,6 +2,7 @@ import { Injectable, OnApplicationBootstrap, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { PurchaseStatus } from '@prisma/client';
 import { getErrorMessage } from '../common/error.util';
+import { resolveCheckoutExpiresInSeconds } from './checkout-expiration.util';
 
 /**
  * Serviço responsável pelo cancelamento de compras PIX/CARD expiradas
@@ -21,8 +22,7 @@ export class PurchaseCleanupService implements OnApplicationBootstrap {
 
   private readonly intervalMs =
     Number(process.env.PURCHASE_CLEANUP_INTERVAL_MS) || 60_000;
-  private readonly expirationMs =
-    Number(process.env.PURCHASE_EXPIRATION_MS) || 60_000;
+  private readonly expirationMs = resolveCheckoutExpiresInSeconds() * 1000;
 
   constructor(private prisma: PrismaService) {}
 

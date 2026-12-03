@@ -3,8 +3,8 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
   faStore,
-  faCircleCheck,
   faCircleExclamation,
+  faXmark,
 } from '@fortawesome/free-solid-svg-icons';
 import { api } from '@/services/api';
 import { Button } from '@/components/common/Button';
@@ -15,8 +15,10 @@ import { Skeleton } from '@/components/common/Skeleton';
 import { Alert } from '@/components/common/Alert';
 import { EmptyState } from '@/components/common/EmptyState';
 import { ProductImageGallery } from '@/components/common/ProductImageGallery';
+import { ProductCheckoutModal } from '@/components/buyer/ProductCheckoutModal';
+import { LoginModal } from '@/components/auth/LoginModal';
 import type { Product } from '@/types';
-import { useUIStore } from '@/store/uiStore';
+import { useAuthStore } from '@/store/authStore';
 import { formatProductCondition, getConditionVariant } from '@/utils/formatters';
 
 const currency = (value: number, curr = 'BRL') =>
@@ -25,73 +27,60 @@ const currency = (value: number, curr = 'BRL') =>
 export default function ProductPublicPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { isAuthenticated, user } = useAuthStore();
+
   const [product, setProduct] = useState<Product | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [showConfirmModal, setShowConfirmModal] = useState(false);
-  const [reserving, setReserving] = useState(false);
-  const [reserveSuccess, setReserveSuccess] = useState(false);
-
-  const { addNotification } = useUIStore();
+  const [showLoginModal, setShowLoginModal] = useState(false);
+  const [showCheckoutModal, setShowCheckoutModal] = useState(false);
+  const [showTimeoutAlert, setShowTimeoutAlert] = useState(false);
+  const [refreshTick, setRefreshTick] = useState(0);
 
   useEffect(() => {
+    if (!id) return;
+    let active = true;
     const fetchProduct = async () => {
-      if (!id) return;
       try {
         const result = await api.getProduct(id);
-        if (result.success) setProduct(result.data);
-        else setError(result.error?.message || 'Produto não encontrado');
+        if (!active) return;
+        if (result.success) {
+          setProduct(result.data);
+          setError('');
+        } else {
+          setError(result.error?.message || 'Produto não encontrado');
+        }
       } catch {
-        setError('Erro ao carregar produto');
+        if (active) setError('Erro ao carregar produto');
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
-    fetchProduct();
-  }, [id]);
+    void fetchProduct();
+    return () => {
+      active = false;
+    };
+  }, [id, refreshTick]);
 
-  const handleReserve = async () => {
+  const handleBuyClick = () => {
     if (!product) return;
-    setReserving(true);
-    try {
-      const result = await api.reserveProduct(product.id);
-      if (result.success) {
-        setReserveSuccess(true);
-        setShowConfirmModal(false);
-        setProduct(result.data);
-        addNotification({
-          id: Date.now().toString(),
-          type: 'success',
-          title: 'Reserva realizada',
-          message: 'O produto foi reservado com sucesso!',
-          createdAt: new Date().toISOString(),
-          userId: '',
-          isRead: false,
-        });
-      } else {
-        addNotification({
-          id: Date.now().toString(),
-          type: 'error',
-          title: 'Erro na reserva',
-          message: result.error?.message || 'Erro ao reservar produto',
-          createdAt: new Date().toISOString(),
-          userId: '',
-          isRead: false,
-        });
-      }
-    } catch {
-      addNotification({
-        id: Date.now().toString(),
-        type: 'error',
-        title: 'Erro',
-        message: 'Erro ao realizar reserva. Tente novamente.',
-        createdAt: new Date().toISOString(),
-        userId: '',
-        isRead: false,
-      });
-    } finally {
-      setReserving(false);
+    if (!isAuthenticated) {
+      setShowLoginModal(true);
+      return;
     }
+    setShowCheckoutModal(true);
+  };
+
+  const handleLoginSuccess = () => {
+    const loggedInUser = useAuthStore.getState().user;
+    if (product && loggedInUser?.id !== product.sellerId) {
+      setShowCheckoutModal(true);
+    }
+  };
+
+  const handleCheckoutExpired = () => {
+    setShowTimeoutAlert(true);
+    setRefreshTick((t) => t + 1);
   };
 
   if (loading) {
@@ -146,6 +135,7 @@ export default function ProductPublicPage() {
   const isSold = product.isSold;
   const isReserved = product.isReserved;
   const isAvailable = product.isAvailable && !isReserved && !isSold;
+  const isOwnProduct = Boolean(user?.id && user.id === product.sellerId);
   const sellerName = (product as Product & { seller?: { name?: string } }).seller?.name;
 
   return (
@@ -214,13 +204,17 @@ export default function ProductPublicPage() {
             </div>
 
             <div className="mt-auto pt-6">
-              {isAvailable ? (
-                <Button variant="primary" size="lg" fullWidth onClick={() => setShowConfirmModal(true)}>
+              {isOwnProduct ? (
+                <Alert variant="info" title="Seu produto">
+                  Este produto pertence a você.
+                </Alert>
+              ) : isAvailable ? (
+                <Button variant="primary" size="lg" fullWidth onClick={handleBuyClick}>
                   Arrematar agora
                 </Button>
               ) : isReserved ? (
                 <Alert variant="warning" title="Produto reservado">
-                  Alguém chegou antes. Este item já está reservado.
+                  Alguém chegou antes. Este item já está em processo de pagamento.
                 </Alert>
               ) : (
                 <Alert variant="info" title="Vendido">
@@ -236,61 +230,47 @@ export default function ProductPublicPage() {
         Produto de um garage sale organizado via CoisasDeGaragem
       </p>
 
-      {/* Confirmação de reserva */}
+      {/* Login inline caso o comprador escaneie o QR sem estar logado */}
+      <LoginModal
+        isOpen={showLoginModal}
+        onClose={() => setShowLoginModal(false)}
+        onSuccess={handleLoginSuccess}
+      />
+
+      {/* Checkout real (AbacatePay PIX / Cartão / Dinheiro) */}
+      <ProductCheckoutModal
+        key={product.id}
+        isOpen={showCheckoutModal}
+        product={product}
+        sellerName={sellerName}
+        canPurchase={!isOwnProduct}
+        onClose={() => setShowCheckoutModal(false)}
+        onPurchaseComplete={() => {
+          setRefreshTick((t) => t + 1);
+        }}
+        onCheckoutExpired={handleCheckoutExpired}
+      />
+
+      {/* Modal: Timeout */}
       <Modal
-        isOpen={showConfirmModal}
-        onClose={() => setShowConfirmModal(false)}
-        title="Confirmar reserva"
-        size="md"
+        isOpen={showTimeoutAlert}
+        onClose={() => setShowTimeoutAlert(false)}
+        title="Tempo limite expirado"
+        size="sm"
         footer={
-          <>
-            <Button variant="ghost" onClick={() => setShowConfirmModal(false)}>Cancelar</Button>
-            <Button variant="primary" onClick={handleReserve} isLoading={reserving}>
-              Sim, reservar
-            </Button>
-          </>
+          <Button variant="primary" onClick={() => setShowTimeoutAlert(false)} fullWidth>
+            Entendi
+          </Button>
         }
       >
-        <div className="space-y-4">
-          <Alert variant="info">
-            Ao reservar, este produto ficará exclusivamente para você. Procure o vendedor no local
-            para pagar e retirar o item.
-          </Alert>
-          <div className="flex justify-between items-center font-medium">
-            <span className="text-text-main">{product.name}</span>
-            <span className="text-primary">{currency(product.price, product.currency)}</span>
+        <div className="text-center py-2">
+          <div className="w-14 h-14 bg-error/10 text-error rounded-full flex items-center justify-center mx-auto mb-4 [&_svg]:w-7 [&_svg]:h-7">
+            <FontAwesomeIcon icon={faXmark} />
           </div>
-        </div>
-      </Modal>
-
-      {/* Sucesso */}
-      <Modal
-        isOpen={reserveSuccess}
-        onClose={() => setReserveSuccess(false)}
-        title="Reserva concluída!"
-        size="md"
-      >
-        <div className="text-center">
-          <span className="inline-flex items-center justify-center w-14 h-14 rounded-full bg-success/15 text-success mb-4 [&_svg]:w-7 [&_svg]:h-7">
-            <FontAwesomeIcon icon={faCircleCheck} />
-          </span>
-          <h2 className="text-lg font-semibold text-text-main mb-1">Pronto!</h2>
-          <p className="text-text-muted mb-6 text-sm">
-            <strong>{product.name}</strong> está reservado para você.
+          <h3 className="text-lg font-bold text-text-main mb-1">Tempo limite expirado</h3>
+          <p className="text-text-muted text-sm">
+            O tempo para pagamento expirou. O produto voltou a ficar disponível.
           </p>
-
-          <div className="bg-surface-2 p-4 rounded-lg text-left mb-6">
-            <h4 className="font-medium text-text-main mb-2 text-sm">Próximos passos</h4>
-            <ol className="space-y-1 text-sm text-text-muted list-decimal list-inside">
-              <li>Procure o vendedor do garage sale</li>
-              <li>Informe que você reservou o item pelo site</li>
-              <li>Faça o pagamento e leve seu item</li>
-            </ol>
-          </div>
-
-          <Button variant="primary" fullWidth onClick={() => setReserveSuccess(false)}>
-            Entendido
-          </Button>
         </div>
       </Modal>
     </div>

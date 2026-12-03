@@ -6,6 +6,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { getErrorMessage } from '../common/error.util';
 import { resolveFrontendUrl } from '../common/frontend-url.util';
+import { resolveCheckoutExpiresInSeconds } from '../purchases/checkout-expiration.util';
 
 /** Standard envelope returned by the Abacate Pay API. */
 export interface AbacatePayResponse<T = unknown> {
@@ -249,6 +250,7 @@ export class AbacatePayService {
     purchaseId: string;
     apProductId: string;
     paymentMethod: 'PIX' | 'CARD';
+    expiresInSeconds?: number;
   }): Promise<{ url: string; id: string }> {
     try {
       this.logger.log(
@@ -258,6 +260,8 @@ export class AbacatePayService {
         undefined,
         this.configService.get<string>('FRONTEND_URL'),
       );
+      const expiresIn =
+        params.expiresInSeconds ?? resolveCheckoutExpiresInSeconds();
 
       const payload = {
         customerId: params.customerId,
@@ -271,7 +275,7 @@ export class AbacatePayService {
             quantity: 1,
           },
         ],
-        expiresIn: 60, // Checkout expires in 60 seconds (for testing)
+        expiresIn,
         returnUrl: `${frontendUrl}/buyer/history`,
         completionUrl: `${frontendUrl}/buyer/history?success=true`,
       };
