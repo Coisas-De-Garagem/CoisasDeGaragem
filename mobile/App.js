@@ -4,6 +4,7 @@ import {
   SafeAreaView,
   Platform,
   BackHandler,
+  Linking,
   View,
   Text,
   TouchableOpacity,
@@ -11,19 +12,50 @@ import {
 } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { useCameraPermissions, useMicrophonePermissions } from 'expo-camera';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 const PRODUCTION_URL = 'https://www.coisasdegaragem.com.br';
+const APP_SCHEME = 'coisasdegaragem://';
+
+function parseDeepLinkParams(url) {
+  if (!url) return {};
+  const queryIndex = url.indexOf('?');
+  if (queryIndex === -1) return {};
+  const query = url.slice(queryIndex + 1).split('#')[0];
+  const params = {};
+  for (const pair of query.split('&')) {
+    if (!pair) continue;
+    const [rawKey, ...rest] = pair.split('=');
+    try {
+      const key = decodeURIComponent(rawKey);
+      const value = decodeURIComponent(rest.join('=') || '');
+      params[key] = value;
+    } catch {
+      // Ignora pares malformados
+    }
+  }
+  return params;
+}
+
+function getSafeRedirect(raw) {
+  if (typeof raw !== 'string') return '/buyer/qr-scanner';
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith('/') || trimmed.startsWith('//')) {
+    return '/buyer/qr-scanner';
+  }
+  return trimmed;
+}
 
 export default function App() {
   const [cameraPermission, requestCameraPermission] = useCameraPermissions();
   const [microphonePermission, requestMicrophonePermission] = useMicrophonePermissions();
   const [canGoBack, setCanGoBack] = useState(false);
+  const [webViewUri, setWebViewUri] = useState(PRODUCTION_URL);
   const webViewRef = useRef(null);
+  const lastHandledUrlRef = useRef(null);
 
   useEffect(() => {
     (async () => {
-      // Solicita permissões logo que o app inicia na primeira vez
       if (!cameraPermission?.granted && cameraPermission?.canAskAgain) {
         await requestCameraPermission();
       }
@@ -32,6 +64,47 @@ export default function App() {
       }
     })();
   }, [cameraPermission, microphonePermission]);
+
+  const handleDeepLink = useCallback((url) => {
+    if (!url || !url.startsWith(APP_SCHEME)) return;
+    if (lastHandledUrlRef.current === url) return;
+    lastHandledUrlRef.current = url;
+
+    if (url.startsWith(`${APP_SCHEME}auth-callback`)) {
+      const { credential, redirect } = parseDeepLinkParams(url);
+      if (!credential) return;
+
+      const safeRedirect = getSafeRedirect(redirect);
+      const callbackUrl = `${PRODUCTION_URL}/auth/mobile-callback#credential=${encodeURIComponent(
+        credential,
+      )}&redirect=${encodeURIComponent(safeRedirect)}`;
+
+      if (webViewRef.current) {
+        webViewRef.current.injectJavaScript(
+          `window.location.replace(${JSON.stringify(callbackUrl)}); true;`,
+        );
+      } else {
+        setWebViewUri(callbackUrl);
+      }
+    }
+  }, []);
+
+  // Escuta retorno do navegador externo via deep link (warm resume e cold start)
+  useEffect(() => {
+    Linking.getInitialURL()
+      .then((initialUrl) => {
+        if (initialUrl) handleDeepLink(initialUrl);
+      })
+      .catch(() => {});
+
+    const subscription = Linking.addEventListener('url', ({ url }) => {
+      handleDeepLink(url);
+    });
+
+    return () => {
+      subscription.remove();
+    };
+  }, [handleDeepLink]);
 
   // Trata o botão físico/gesto de "Voltar" no Android para navegar no histórico da WebView
   useEffect(() => {
@@ -52,6 +125,45 @@ export default function App() {
 
     return () => backHandlerSubscription.remove();
   }, [canGoBack]);
+
+  const handleWebViewMessage = useCallback((event) => {
+    try {
+      const payload = JSON.parse(event.nativeEvent.data);
+      if (payload?.type === 'GOOGLE_LOGIN_START') {
+        const safeRedirect = getSafeRedirect(payload.redirect);
+        const bridgeUrl = `${PRODUCTION_URL}/auth/mobile-google?redirect=${encodeURIComponent(
+          safeRedirect,
+        )}`;
+        Linking.openURL(bridgeUrl).catch(() => {});
+      }
+    } catch {
+      // Ignora mensagens que não são JSON da ponte
+    }
+  }, []);
+
+  const handleShouldStartLoad = useCallback(
+    (request) => {
+      const url = request?.url || '';
+      if (!url) return true;
+
+      if (url.startsWith(APP_SCHEME)) {
+        handleDeepLink(url);
+        return false;
+      }
+
+      if (
+        url.startsWith('mailto:') ||
+        url.startsWith('tel:') ||
+        url.startsWith('whatsapp:')
+      ) {
+        Linking.openURL(url).catch(() => {});
+        return false;
+      }
+
+      return true;
+    },
+    [handleDeepLink],
+  );
 
   const handleRetry = () => {
     if (webViewRef.current) {
@@ -92,12 +204,17 @@ export default function App() {
       <StatusBar style="dark" backgroundColor="#ffffff" />
       <WebView
         ref={webViewRef}
-        source={{ uri: PRODUCTION_URL }}
+        source={{ uri: webViewUri }}
         style={{ flex: 1 }}
+        injectedJavaScriptBeforeContentLoaded="window.__CDG_MOBILE_APP__ = true; true;"
+        onMessage={handleWebViewMessage}
+        onShouldStartLoadWithRequest={handleShouldStartLoad}
         allowsInlineMediaPlayback={true}
         mediaPlaybackRequiresUserAction={false}
         javaScriptEnabled={true}
         domStorageEnabled={true}
+        thirdPartyCookiesEnabled={true}
+        sharedCookiesEnabled={true}
         pullToRefreshEnabled={true}
         startInLoadingState={true}
         renderLoading={renderLoading}
@@ -190,4 +307,3 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
 });
-

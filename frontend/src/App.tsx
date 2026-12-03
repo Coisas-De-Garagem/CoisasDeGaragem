@@ -12,6 +12,8 @@ import { useSessionTimeout } from '@/hooks/useSessionTimeout';
 const LandingPage = lazy(() => import('@/pages/landing/LandingPage'));
 const LoginPage = lazy(() => import('@/pages/auth/LoginPage'));
 const RegisterPage = lazy(() => import('@/pages/auth/RegisterPage'));
+const MobileGoogleAuthPage = lazy(() => import('@/pages/auth/MobileGoogleAuthPage'));
+const MobileGoogleCallbackPage = lazy(() => import('@/pages/auth/MobileGoogleCallbackPage'));
 
 // Seller
 const SellerDashboard = lazy(() => import('@/pages/seller/dashboard/SellerDashboard'));
@@ -100,6 +102,26 @@ export default function App() {
               <Suspended>
                 <PageLayout showHeader={false} showFooter={false}>
                   <RegisterPage />
+                </PageLayout>
+              </Suspended>
+            }
+          />
+          <Route
+            path="/auth/mobile-google"
+            element={
+              <Suspended>
+                <PageLayout showHeader={false} showFooter={false}>
+                  <MobileGoogleAuthPage />
+                </PageLayout>
+              </Suspended>
+            }
+          />
+          <Route
+            path="/auth/mobile-callback"
+            element={
+              <Suspended>
+                <PageLayout showHeader={false} showFooter={false}>
+                  <MobileGoogleCallbackPage />
                 </PageLayout>
               </Suspended>
             }

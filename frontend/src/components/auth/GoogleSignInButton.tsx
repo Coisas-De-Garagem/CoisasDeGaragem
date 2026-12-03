@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Button } from '@/components/common/Button';
 import { GoogleIcon } from '@/components/auth/GoogleIcon';
+import { getSafeRedirectPath } from '@/hooks/useAuth';
 
 /** Subset da API do Google Identity Services utilizada no login. */
 interface GoogleAccountsId {
@@ -11,12 +12,23 @@ interface GoogleAccountsId {
   renderButton(parent: HTMLElement, opts: Record<string, unknown>): void;
 }
 
-interface GoogleWindow extends Window {
+interface MobileBridgeWindow extends Window {
   google?: {
     accounts?: {
       id?: GoogleAccountsId;
     };
   };
+  ReactNativeWebView?: {
+    postMessage: (message: string) => void;
+  };
+  __CDG_MOBILE_APP__?: boolean;
+}
+
+/** Detecta se o frontend está rodando dentro da WebView do APK mobile. */
+function isMobileAppWebView(): boolean {
+  if (typeof window === 'undefined') return false;
+  const w = window as MobileBridgeWindow;
+  return Boolean(w.ReactNativeWebView || w.__CDG_MOBILE_APP__);
 }
 
 export interface GoogleSignInButtonProps {
@@ -25,6 +37,10 @@ export interface GoogleSignInButtonProps {
   disabled?: boolean;
   active?: boolean;
   dividerBgClass?: string;
+  /** Quando true, força o botão GSI padrão (usado na página ponte aberta no navegador externo). */
+  forceWebGsi?: boolean;
+  /** Oculta o divisor "ou continue com" quando usado como única ação da tela. */
+  hideDivider?: boolean;
 }
 
 const GSI_SCRIPT_SELECTOR = 'script[src^="https://accounts.google.com/gsi/client"]';
@@ -48,6 +64,8 @@ export function GoogleSignInButton({
   onMockLogin,
   disabled = false,
   active = true,
+  forceWebGsi = false,
+  hideDivider = false,
 }: GoogleSignInButtonProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const onCredentialRef = useRef(onCredential);
@@ -55,13 +73,16 @@ export function GoogleSignInButton({
   const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim() || '';
   const enableMockData = import.meta.env.VITE_ENABLE_MOCK_DATA === 'true';
   const showMockButton = !googleClientId && enableMockData;
+  const useMobileBridge = Boolean(
+    !forceWebGsi && !showMockButton && googleClientId && isMobileAppWebView(),
+  );
 
   useEffect(() => {
     onCredentialRef.current = onCredential;
   }, [onCredential]);
 
   useEffect(() => {
-    if (!active || !googleClientId) {
+    if (!active || !googleClientId || useMobileBridge) {
       return;
     }
 
@@ -109,7 +130,7 @@ export function GoogleSignInButton({
         return true;
       }
 
-      const googleId = (window as GoogleWindow).google?.accounts?.id;
+      const googleId = (window as MobileBridgeWindow).google?.accounts?.id;
       const container = containerRef.current;
       if (!googleId || !container) {
         return false;
@@ -165,7 +186,27 @@ export function GoogleSignInButton({
       cleanupTimers(scriptEl, handleLoad);
       resizeObserver?.disconnect();
     };
-  }, [active, googleClientId]);
+  }, [active, googleClientId, useMobileBridge]);
+
+  const handleMobileGoogleLogin = () => {
+    const params = new URLSearchParams(window.location.search);
+    const requestedRedirect = getSafeRedirectPath(params.get('redirect'));
+    const currentPath =
+      window.location.pathname.startsWith('/auth/')
+        ? '/buyer/qr-scanner'
+        : `${window.location.pathname}${window.location.search}`;
+    const safeRedirect = requestedRedirect || getSafeRedirectPath(currentPath) || '/buyer/qr-scanner';
+
+    const bridge = (window as MobileBridgeWindow).ReactNativeWebView;
+    if (bridge?.postMessage) {
+      bridge.postMessage(
+        JSON.stringify({
+          type: 'GOOGLE_LOGIN_START',
+          redirect: safeRedirect,
+        }),
+      );
+    }
+  };
 
   if (!googleClientId && !showMockButton) {
     return null;
@@ -173,11 +214,13 @@ export function GoogleSignInButton({
 
   return (
     <>
-      <div className="my-5 flex items-center gap-3">
-        <div className="h-px flex-1 bg-border" />
-        <span className="text-xs text-text-muted">ou continue com</span>
-        <div className="h-px flex-1 bg-border" />
-      </div>
+      {!hideDivider && (
+        <div className="my-5 flex items-center gap-3">
+          <div className="h-px flex-1 bg-border" />
+          <span className="text-xs text-text-muted">ou continue com</span>
+          <div className="h-px flex-1 bg-border" />
+        </div>
+      )}
 
       {showMockButton ? (
         <Button
@@ -189,6 +232,18 @@ export function GoogleSignInButton({
           disabled={disabled}
         >
           Google (simulador dev)
+        </Button>
+      ) : useMobileBridge ? (
+        <Button
+          type="button"
+          variant="outline"
+          fullWidth
+          size="lg"
+          onClick={handleMobileGoogleLogin}
+          leftIcon={<GoogleIcon />}
+          disabled={disabled}
+        >
+          Continuar com o Google
         </Button>
       ) : (
         <div
